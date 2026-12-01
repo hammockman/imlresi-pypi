@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.0.49 (2026-12-01)
+
+### Check data read by 0.0.48 and earlier
+
+- **Packages that repeat a FileName.** Rows of a `.Resi` file sharing a
+  FileName could get another row's drill, feed, ring positions and density
+  arrays, and each got the ring and board rows of all of them. Writing such
+  a set lost all but one of the rows' arrays.
+
+### Fixed
+
+- `ResiResultSet.load()` gives each row of a repeated FileName its own
+  arrays, ring and board rows, and RSdf row. What can't be attributed to
+  one row is left out, with a warning.
+- `to_dotresi()` writes every row's arrays when a FileName repeats.
+- `Trace.read()` reads a text export without a feed profile as an empty
+  feed instead of raising `ValueError`.
+
 ## 0.0.48 (2026-11-08)
 
 ### Fixed

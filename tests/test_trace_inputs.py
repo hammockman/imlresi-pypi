@@ -152,3 +152,14 @@ def test_result_getters_before_processing(getter, caplog):
     with caplog.at_level(logging.WARNING, logger='imlresi'):
         assert getattr(t, getter)() is None
     assert any('Processing required' in r.getMessage() for r in caplog.records)
+
+
+def test_txt2_without_feed(tmp_path):
+    src = DATA / '1-131-withfeed-txt2.txt'
+    lines = T.read_text_lines(src)
+    lines[253] = ''
+    p = tmp_path / 'nofeed.txt'
+    p.write_text('\n'.join(line.rstrip('\r\n') for line in lines) + '\n')
+    t = read(p)
+    assert t.feed == []
+    assert t.drill == read(src).drill

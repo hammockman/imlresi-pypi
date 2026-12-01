@@ -369,8 +369,8 @@ def read_txt2(fn):
     return {
         'raw': "\n".join(lines),
         'header': read_header(lines),
-        'drill': [float(x) for x in lines[252].split(",")],
-        'feed': [float(x) for x in lines[253].split(",")],
+        'drill': [float(x) for x in lines[252].split(",") if x.strip()],
+        'feed': [float(x) for x in lines[253].split(",") if x.strip()],  # empty when feed was not recorded
         'settings': read_settings(lines)
     }
 

@@ -921,10 +921,34 @@ def rnamedlist_constructor(data, converter):
 TRACE_LISTS = ('resTraces', 'feedTraces', 'rPos', 'denTraces', 'cumDenTraces', 'corrTraces')
 
 
+# some 2026 files hold list(trace = <vector>) where others hold the vector
+WRAPPED_NAMES = {'resTraces': 'trace', 'feedTraces': 'feedTrace'}
+
+
+def unwrap_trace(item, key, fname):
+    """
+    The array of one element of per-trace list `key`, taken out of the named
+    list it may be held in. Only the expected name is accepted, so that one
+    profile is never read as another.
+    """
+    while isinstance(item, (list, tuple)) and len(item) == 1 and isinstance(item[0], (list, tuple, dict)):
+        item = item[0]
+    if not isinstance(item, dict):
+        return item
+    names = [str(k) for k in item]
+    if not names:
+        return None
+    want = WRAPPED_NAMES.get(key)
+    if want not in names:
+        raise ValueError(f"{key} of {fname!r} is a named list of {names}" +
+                         (f", without {want!r}" if want else ", not an array"))
+    return next(v for k, v in item.items() if str(k) == want)
+
+
 def restore_repeated_names(parsed, converted):
     """
-    Replace the per-trace lists of converted that lost elements with
-    RNamedLists. rdata converts a named R list to a dict, which keeps only the
+    Replace the per-trace lists of converted that lost elements, or have
+    elements without a name, with RNamedLists. rdata converts a named R list to a dict, which keeps only the
     last element of each repeated name.
     """
     obj = parsed.object
@@ -932,7 +956,8 @@ def restore_repeated_names(parsed, converted):
     for key in TRACE_LISTS:
         if isinstance(converted.get(key), dict):
             sub = obj.value[names.index(key)]
-            if len(sub.value) != len(converted[key]):
+            # an unnamed element among named ones can only be found by position
+            if len(sub.value) != len(converted[key]) or '' in converted[key]:
                 converted[key] = RNamedList(
                     rdata.conversion.convert(sub.attributes)['names'],
                     [rdata.conversion.convert(v) for v in sub.value])
@@ -1055,8 +1080,8 @@ class ResiResultSet:
 
         def find_repeated(trace_container, idx, fname):
             names = trace_container.names
-            # names == df$FileName, or names that aren't file names at all
-            if names == row_names or (len(names) == len(row_names) and not set(names) & set(row_names)):
+            # names == df$FileName (some may be blank), or names that aren't file names at all
+            if (len(names) == len(row_names) and all(n in ('', f) for n, f in zip(names, row_names))) or (len(names) == len(row_names) and not set(names) & set(row_names)):
                 return trace_container.values[idx]
             matches = [v for n, v in zip(names, trace_container.values) if n == str(fname)]
             if matches and len(matches) == name_counts[str(fname)]:
@@ -1201,9 +1226,9 @@ class ResiResultSet:
             filename = descriptors.get('FileName')
 
             # Fetch signals
-            drill = find_trace_item(res_traces, i, filename)
-            feed = find_trace_item(feed_traces, i, filename)
-            rpos = find_trace_item(r_pos_list, i, filename)
+            drill = unwrap_trace(find_trace_item(res_traces, i, filename), 'resTraces', filename)
+            feed = unwrap_trace(find_trace_item(feed_traces, i, filename), 'feedTraces', filename)
+            rpos = unwrap_trace(find_trace_item(r_pos_list, i, filename), 'rPos', filename)
 
             # O(1) dictionary lookups
             ring_data = ring_dict.get(str(filename), []) if filename else []
@@ -1232,9 +1257,12 @@ class ResiResultSet:
             cum_den_traces = converted.get('cumDenTraces')
             corr_traces = converted.get('corrTraces')
 
-            result.den_trace = clean_array(find_trace_item(den_traces, i, filename))
-            result.cum_den_trace = clean_array(find_trace_item(cum_den_traces, i, filename))
-            result.corr_trace = clean_array(find_trace_item(corr_traces, i, filename))
+            result.den_trace = clean_array(unwrap_trace(
+                find_trace_item(den_traces, i, filename), 'denTraces', filename))
+            result.cum_den_trace = clean_array(unwrap_trace(
+                find_trace_item(cum_den_traces, i, filename), 'cumDenTraces', filename))
+            result.corr_trace = clean_array(unwrap_trace(
+                find_trace_item(corr_traces, i, filename), 'corrTraces', filename))
 
             # --- AUTO-VALIDATION CONTROLS ---
             if result.corr_trace is not None:

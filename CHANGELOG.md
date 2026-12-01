@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.51 (2026-12-01)
+
+### Fixed
+
+- `ResiResultSet.load()` reads `.Resi` files whose resTraces and feedTraces
+  elements are `list(trace = <vector>)` and `list(feedTrace = <vector>)`,
+  instead of raising `TypeError`. Any other named list raises `ValueError`.
+- Elements without a name in an otherwise named trace list are read by
+  position when the other names agree with the rows, instead of left out.
+
 ## 0.0.50 (2026-12-01)
 
 ### Check tables merged by 0.0.49 and earlier

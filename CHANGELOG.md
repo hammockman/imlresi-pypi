@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.0.50 (2026-12-01)
+
+### Check tables merged by 0.0.49 and earlier
+
+- **Tables holding a FileName more than once.** `to_deltalake(mode='merge')`
+  of one result overwrote every row of its FileName.
+
+### Fixed
+
+- `to_deltalake(mode='merge')` by default (`merge_key=None`) matches on
+  FileName as before, and on FileName, ResiCode and SampleDate when a
+  FileName being merged repeats in the data or the table.
+- A merge drops rows identical in every column, and raises `ValueError`,
+  writing nothing, when its key doesn't tell the remaining rows apart (e.g.
+  one trace with two different results). This also applies to the first
+  merge, which creates the table, and to an explicit `merge_key`. Otherwise
+  an explicit `merge_key` is used as given: it still updates every table
+  row it matches, so pass None rather than 'FileName' for the new default.
+
 ## 0.0.49 (2026-12-01)
 
 ### Check data read by 0.0.48 and earlier

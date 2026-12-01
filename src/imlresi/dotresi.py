@@ -1647,7 +1647,7 @@ class ResiResultSet:
 
         return result_set
 
-    def to_deltalake(self, table_or_path, mode="merge", merge_key="FileName", schema=None, schema_mode="merge", storage_options=None, spark=None, lowercase_columns=False, column_mapping=None, engine="auto"):
+    def to_deltalake(self, table_or_path, mode="merge", merge_key=None, schema=None, schema_mode="merge", storage_options=None, spark=None, lowercase_columns=False, column_mapping=None, engine="auto"):
         """
         Merges or exports the result set records directly into a Delta Lake table.
 
@@ -1657,6 +1657,11 @@ class ResiResultSet:
         :param table_or_path: Path string, Path object, or existing DeltaTable instance.
         :param mode: 'merge' (upsert based on merge_key), 'append', or 'overwrite'.
         :param merge_key: Column name or tuple/list of column names to use as join predicate when mode='merge'.
+            None (default) is FileName, joined by ResiCode and SampleDate
+            when a FileName being merged repeats in the data or the table.
+            A merge drops rows identical in every column, and raises
+            ValueError, writing nothing, if the key still doesn't tell the
+            rows of the data apart (or, with the default, those of the table).
         :param schema: Optional PyArrow or PySpark schema.
         :param schema_mode: Schema evolution mode ('merge' or 'overwrite') when appending.
         :param storage_options: Optional storage options dict (e.g. for Azure Lakehouse ABFSS or AWS S3).
@@ -1698,6 +1703,10 @@ class ResiResultSet:
         if "filename" not in pdf.columns and "tracefilename" in pdf.columns:
             pdf["filename"] = pdf["tracefilename"]
 
+        auto_key = merge_key is None
+        if auto_key:
+            merge_key = (column_mapping or {}).get("FileName", "FileName")
+
         # If lowercase_columns is True and default merge_key 'FileName' is not present, auto-resolve merge_key
         if lowercase_columns and merge_key == "FileName" and "FileName" not in pdf.columns:
             if "tracefilename" in pdf.columns:
@@ -1714,6 +1723,49 @@ class ResiResultSet:
             missing = [k for k in keys if k not in pdf.columns]
             if not keys or missing:
                 raise ValueError(f"merge_key must name columns of the data; not found: {missing or keys}")
+            pdf = pdf[~pdf.astype(str).duplicated()].reset_index(drop=True)
+
+        def output_name(col):
+            if column_mapping and col in column_mapping:
+                return column_mapping[col]
+            return col.lower() if lowercase_columns else col
+
+        def check_source_key(key_cols):
+            dup = pdf[key_cols].astype(str).duplicated(keep=False)
+            if dup.any():
+                examples = sorted(set(pdf.loc[dup, key_cols[0]].astype(str)))[:5]
+                raise ValueError(
+                    f"merge key {key_cols} doesn't tell {int(dup.sum())} rows apart, e.g. {examples}; "
+                    "nothing was written. Pass a merge_key that does, or use mode='append'.")
+
+        def resolve_merge_key(target_columns, repeats_in_target):
+            """
+            The key columns to merge on. target_columns is None for a new
+            table; repeats_in_target(cols) says whether several table rows
+            with one of the data's file names have the same values of cols.
+            """
+            if not auto_key:
+                check_source_key(keys)
+                return keys
+            exists = target_columns is not None
+            if not pdf[keys].astype(str).duplicated().any() and not (exists and repeats_in_target(keys)):
+                return keys
+            full = keys + [c for c in (output_name('ResiCode'), output_name('SampleDate'))
+                           if c in pdf.columns and (not exists or c in target_columns)]
+            check_source_key(full)
+            if exists and repeats_in_target(full):
+                raise ValueError(
+                    f"the table holds several rows with the same {full} as the data to merge; "
+                    "nothing was written. Pass a merge_key that tells them apart.")
+            return full
+
+        def merge_predicate(key_cols, quote=''):
+            terms = [f"target.{quote}{keys[0]}{quote} = source.{quote}{keys[0]}{quote}"] if auto_key else []
+            for k in key_cols[len(terms):]:
+                t, c = f"target.{quote}{k}{quote}", f"source.{quote}{k}{quote}"
+                # a row without e.g. a date must match its earlier self
+                terms.append(f"({t} = {c} OR ({t} IS NULL AND {c} IS NULL))" if auto_key else f"{t} = {c}")
+            return " AND ".join(terms)
 
         if engine not in ("auto", "spark", "deltalake"):
             raise ValueError(f"engine must be 'auto', 'spark' or 'deltalake', not {engine!r}")
@@ -1740,11 +1792,6 @@ class ResiResultSet:
             if table_path_str.startswith("/lakehouse/default/"):
                 table_path_str = table_path_str.replace("/lakehouse/default/", "")
 
-            if isinstance(merge_key, (list, tuple)):
-                predicate = " AND ".join([f"target.`{k}` = source.`{k}`" for k in merge_key])
-            else:
-                predicate = f"target.`{merge_key}` = source.`{merge_key}`"
-
             is_path = "/" in table_path_str or table_path_str.startswith("abfss://") or table_path_str.startswith(".")
 
             # Decide existence explicitly: a lookup error must never be read as
@@ -1757,6 +1804,16 @@ class ResiResultSet:
             if table_exists:
                 pyspark_dt = (PySparkDeltaTable.forPath(spark, table_path_str) if is_path
                               else PySparkDeltaTable.forName(spark, table_path_str))
+
+            if mode == 'merge':
+                def spark_repeats(cols):
+                    names = spark_df.select(f"`{keys[0]}`").distinct()
+                    target = pyspark_dt.toDF().select(*[f"`{c}`" for c in cols])
+                    return bool(target.join(names, on=keys[0], how="left_semi").groupBy(
+                        *[f"`{c}`" for c in cols]).count().where("count > 1").take(1))
+
+                predicate = merge_predicate(resolve_merge_key(
+                    pyspark_dt.toDF().columns if table_exists else None, spark_repeats), '`')
 
             from pyspark.sql.types import NullType, StringType
 
@@ -1791,9 +1848,9 @@ class ResiResultSet:
                     writer.saveAsTable(table_path_str)
 
                 return DeltaMergeResult(
-                    num_inserted=len(self.results),
+                    num_inserted=len(pdf),
                     num_updated=0,
-                    metrics={'num_inserted': len(self.results), 'num_updated': 0}
+                    metrics={'num_inserted': len(pdf), 'num_updated': 0}
                 )
 
             if mode == 'append':
@@ -1806,9 +1863,9 @@ class ResiResultSet:
                     writer.saveAsTable(table_path_str)
 
                 return DeltaMergeResult(
-                    num_inserted=len(self.results),
+                    num_inserted=len(pdf),
                     num_updated=0,
-                    metrics={'num_inserted': len(self.results), 'num_updated': 0}
+                    metrics={'num_inserted': len(pdf), 'num_updated': 0}
                 )
 
             elif mode == 'merge':
@@ -1887,6 +1944,19 @@ class ResiResultSet:
             except TableNotFoundError:
                 table_exists = False
 
+        if mode == 'merge':
+            dt = None
+            if table_exists:
+                dt = table_or_path if isinstance(table_or_path, DeltaTable) else DeltaTable(table_path, storage_options=storage_options)
+
+            def deltars_repeats(cols):
+                target = dt.to_pyarrow_table(columns=cols).to_pandas()
+                target = target[target[keys[0]].astype(str).isin(set(pdf[keys[0]].astype(str)))]
+                return bool(target.astype(str).duplicated().any())
+
+            predicate = merge_predicate(resolve_merge_key(
+                [f.name for f in dt.schema().fields] if dt is not None else None, deltars_repeats))
+
         if mode == 'overwrite' or not table_exists:
             write_deltalake(
                 table_path,
@@ -1897,9 +1967,9 @@ class ResiResultSet:
                 storage_options=storage_options
             )
             return DeltaMergeResult(
-                num_inserted=len(self.results),
+                num_inserted=len(pdf),
                 num_updated=0,
-                metrics={'num_inserted': len(self.results), 'num_updated': 0}
+                metrics={'num_inserted': len(pdf), 'num_updated': 0}
             )
 
         if mode == 'append':
@@ -1911,19 +1981,12 @@ class ResiResultSet:
                 storage_options=storage_options
             )
             return DeltaMergeResult(
-                num_inserted=len(self.results),
+                num_inserted=len(pdf),
                 num_updated=0,
-                metrics={'num_inserted': len(self.results), 'num_updated': 0}
+                metrics={'num_inserted': len(pdf), 'num_updated': 0}
             )
 
         elif mode == 'merge':
-            dt = table_or_path if isinstance(table_or_path, DeltaTable) else DeltaTable(table_path, storage_options=storage_options)
-
-            if isinstance(merge_key, (list, tuple)):
-                predicate = " AND ".join([f"target.{k} = source.{k}" for k in merge_key])
-            else:
-                predicate = f"target.{merge_key} = source.{merge_key}"
-
             merge_res = (
                 dt.merge(
                     source=arrow_tbl,

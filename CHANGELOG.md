@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `Trace.process_using_resiapi()` sends a trace whose feed profile is up to
+  `feed_tolerance` (default 2) samples longer or shorter than drill, with feed
+  trimmed or padded with its last value at the far end, and a warning, instead
+  of raising `ResiAPIError`. About 1 in 2,000 IML `.pdc` files (firmware
+  1.78-1.83) differ by 1 or 2 samples; ResiAPI takes them either way, and only
+  its feed-force results see the change. `feed_tolerance=0` keeps the old
+  refusal, `None` matches any length. The trace itself is unchanged.
+- `Trace.read()` warns when feed and drill differ in length.
+
 ## 0.0.51 (2026-12-01)
 
 ### Fixed

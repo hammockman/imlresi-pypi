@@ -482,3 +482,57 @@ def test_read_empty_trace(monkeypatch, tmp_path):
     assert len(tr.drill) == 0
 
 
+
+
+
+def uneven_pdc(tmp_path, extra):
+    """tests/data/2-178-withfeed.pdc with feed extra samples longer (repeating its last) or shorter"""
+    import json as js
+    d = js.load(open('tests/data/2-178-withfeed.pdc', encoding='utf-8'))
+    f = d['profile']['feed']
+    d['profile']['feed'] = f + [f[-1] + 1.0] * extra if extra > 0 else f[:extra]
+    p = tmp_path / f'uneven{extra}.pdc'
+    p.write_text(js.dumps(d), encoding='utf-8')
+    tr = trace.Trace()
+    tr.read(p)
+    return tr
+
+
+@pytest.mark.parametrize('extra', [-2, -1, 1, 2])
+def test_process_using_resiapi_matches_a_slightly_uneven_feed(extra, tmp_path, caplog):
+    # IML .pdc files sometimes have feed 1-2 samples longer or shorter than drill
+    from unittest.mock import patch
+    import logging
+    tr = uneven_pdc(tmp_path, extra)
+    nd, before = len(tr.drill), list(tr.feed)
+    assert len(before) == nd + extra
+    with patch('requests.post') as post, caplog.at_level(logging.WARNING, logger='imlresi'):
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {}
+        tr.process_using_resiapi('https://api.example.com/resi')
+    sent = post.call_args.kwargs['json']['rgp']['profile']['feed']
+    assert sent == (before[:nd] if extra > 0 else before + [before[-1]] * -extra)
+    assert tr.feed == before  # the trace itself is unchanged
+    assert any('sent ' + ('trimmed' if extra > 0 else 'padded') in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize('tolerance, extra, ok', [(2, 3, False), (0, 1, False), (None, 50, True), (5, -5, True)])
+def test_process_using_resiapi_feed_tolerance(tolerance, extra, ok, tmp_path):
+    from unittest.mock import patch
+    tr = uneven_pdc(tmp_path, extra)
+    with patch('requests.post') as post:
+        post.return_value.status_code = 200
+        post.return_value.json.return_value = {}
+        if ok:
+            tr.process_using_resiapi('https://api.example.com/resi', feed_tolerance=tolerance)
+            assert len(post.call_args.kwargs['json']['rgp']['profile']['feed']) == len(tr.drill)
+        else:
+            with pytest.raises(trace.ResiAPIError, match='feed_tolerance'):
+                tr.process_using_resiapi('https://api.example.com/resi', feed_tolerance=tolerance)
+
+
+def test_read_warns_of_uneven_feed(tmp_path, caplog):
+    import logging
+    with caplog.at_level(logging.WARNING, logger='imlresi'):
+        uneven_pdc(tmp_path, -1)
+    assert any('feed profile has' in r.getMessage() for r in caplog.records)

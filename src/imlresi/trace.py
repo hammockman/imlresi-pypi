@@ -705,6 +705,10 @@ class Trace():
             else:
                 logger.warning(f'{trace_filename}: No drill data.')
 
+        # IML's .pdc files sometimes have a feed profile a sample or two longer or shorter than drill
+        if self.feed is not None and len(self.feed) > 0 and self.drill is not None and len(self.feed) != len(self.drill):
+            logger.warning(f'{trace_filename}: feed profile has {len(self.feed)} samples, drill {len(self.drill)}.')
+
         # check that trace is not (nearly) all zeros
         if self.drill is not None and len(self.drill) > 0 and np.mean(self.drill) < 1:
             logger.warning(f'{trace_filename}. Near zero drill force.')
@@ -871,9 +875,17 @@ class Trace():
 
         return axs
 
-    def process_using_resiapi(self, api_uri, ctrlset=None, annotation=None, timeout=30.0, verify=None, auth=None):
+    def process_using_resiapi(self, api_uri, ctrlset=None, annotation=None, timeout=30.0, verify=None, auth=None,
+                              feed_tolerance=2):
         """Send the trace to the Resi API server at api_uri, keep its reply
         and return it (a dict).
+
+        A feed profile up to feed_tolerance samples longer or shorter than
+        drill is sent trimmed, or padded with its last value, at the far end to
+        drill's length, with a warning: IML's .pdc files sometimes differ by 1
+        or 2 samples. The trace itself is unchanged. A bigger difference
+        raises ResiAPIError; feed_tolerance=None sends any length matched to
+        drill, 0 refuses any difference.
 
         auth is the server's login, if it wants one: a (name, key) pair, or
         any requests authentication object. It is only sent to an https://
@@ -932,8 +944,6 @@ class Trace():
         fname = Path(self.trace_filename).name if self.trace_filename else "unnamed trace"
         if self.drill is None or len(self.drill) == 0:
             raise ResiAPIError(f"Cannot process trace '{fname}' via API: trace contains no drill data points (0 length profile).")
-        if self.feed is not None and len(self.feed) > 0 and len(self.feed) != len(self.drill):
-            raise ResiAPIError(f"Cannot process trace '{fname}' via API: feed data length ({len(self.feed)}) does not match drill data length ({len(self.drill)}).")
 
         # augment trace with control parameters
         if ctrlset is None:
@@ -948,6 +958,17 @@ class Trace():
         # send only the file name: the local path is nobody else's business
         # (and a Path object isn't JSON serialisable)
         inp = ctrlset | {'rgp': self.to_dict(), 'trace_filename': Path(self.trace_filename).name if self.trace_filename else None}
+        # the profile sent (for .pdc and IML json, the file's own)
+        profile = inp['rgp']['profile']
+        nd, nf = len(profile.get('drill') or []), len(profile.get('feed') or [])
+        if nf and nf != nd and feed_tolerance is not None and abs(nf - nd) > feed_tolerance:
+            raise ResiAPIError(f"Cannot process trace '{fname}' via API: feed data length ({nf}) does not match drill data length ({nd}) "
+                               f"(more than feed_tolerance={feed_tolerance} samples apart).")
+        if nf and nf != nd:
+            feed = profile['feed']
+            profile['feed'] = feed[:nd] + [feed[-1]] * (nd - nf)
+            logger.warning(f"{fname}: feed profile has {nf} samples to drill's {nd}: sent "
+                           + ("trimmed" if nf > nd else "padded with its last value") + " to match.")
 
         # check that trace_format is specified
         if "trace_format" not in inp:

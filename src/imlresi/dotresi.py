@@ -550,11 +550,13 @@ class ResiResult:
         for k, v in self.descriptors.items():
             if k.lower() == name.lower():
                 return v
-        if name.upper() in ("DOB", "DBHOB"):
-            alt_key = "DBHOB" if name.upper() == "DOB" else "DOB"
-            for k, v in self.descriptors.items():
-                if k.lower() == alt_key.lower():
-                    return v
+        aliases = (("DOB", "DBHOB"), ("TREECLASS", "MOEMODEL"))   # MOEmodel: TreeClass's name since FQResi 2024
+        for a, b in aliases:
+            if name.upper() in (a, b):
+                alt_key = b if name.upper() == a else a
+                for k, v in self.descriptors.items():
+                    if k.upper() == alt_key:
+                        return v
         return default
 
     def _num(self, name, default):

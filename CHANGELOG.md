@@ -4,6 +4,15 @@
 
 ### Changed
 
+- The default ctrlset of `Trace.process_using_resiapi()` sends `MOEmodel`
+  as well as `TreeClass` (both `Density`). `MOEmodel` is FQResi's name for
+  `TreeClass` since 2024. The frozen 2021 API knows only `TreeClass`, and
+  ResiAPI 1.5 leads with `MOEmodel`; both accept the pair.
+- `get_descriptor()` treats `TreeClass` and `MOEmodel` as the same field, as
+  it does `DOB` and `DBHOB`. A `.Resi` file in the 5.6.0 layout (which has
+  `MOEmodel`) used to lose its model in `to_duckdb()`, which asks for
+  `TreeClass`.
+
 - `Trace.process_using_resiapi()` sends a trace whose feed profile is up to
   `feed_tolerance` (default 2) samples longer or shorter than drill, with feed
   trimmed or padded with its last value at the far end, and a warning, instead

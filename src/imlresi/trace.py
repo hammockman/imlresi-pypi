@@ -953,7 +953,10 @@ class Trace():
                 "fixCoef": True,
                 "Standardised": True,
                 "BaselineMethod": "Linear",
+                # MOEmodel is FQResi's name for TreeClass since 2024; the frozen 2021 API knows only TreeClass,
+                # ResiAPI 1.1+ either (both, if they agree)
                 "TreeClass": "Density",
+                "MOEmodel": "Density",
             }
         # send only the file name: the local path is nobody else's business
         # (and a Path object isn't JSON serialisable)

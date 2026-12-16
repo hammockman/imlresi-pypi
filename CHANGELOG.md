@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Added
+
+- `ResiResultSet.load()` reports `.Resi` packages that hold traces from more
+  than one instrument (`ResiCode`). FQResi's upload takes slope, intercept,
+  Resource and RPMCoef for every trace from the first trace's instrument,
+  and the web app's Rerun writes one slope and intercept to every row. So in
+  such a package, rows from the other instruments may carry the wrong
+  calibration, and their densities and MOE with it. Nothing is changed:
+  each row keeps its own stored `ResiCode`, `rSlope`, `rIntcpt` and
+  `Resource`, so the stored results still reproduce.
+  - A `MixedInstrumentWarning` (exported) names the instruments with their
+    row counts and the calibration pattern.
+  - `ResiResultSet.package_info[path]` gives `instruments` (`ResiCode` to
+    rows, in order of first appearance) and `calibration_pattern`:
+    `uniform-uncalibrated` (1/0 on every row), `uniform` (one other value
+    on every row: the suspect case), `per-instrument` or `mixed`. Its
+    `rerun` gives the package-level rerun state (`rSlope`, `rIntcpt`,
+    `reRunMethod`) when the web app saved one.
+  - `ResiResult.calibration_source` is `uncalibrated`, `first-instrument`
+    (another instrument's row with the first instrument's slope and
+    intercept) or `own-or-unknown`. `first-instrument` can also mean two
+    instruments share a value, such as a generic 8.3/200, so check the row
+    against an instrument table (ResiIDcodes) before correcting it. imlresi
+    doesn't ship that table.
+
 ### Changed
 
 - The default ctrlset of `Trace.process_using_resiapi()` sends `MOEmodel`

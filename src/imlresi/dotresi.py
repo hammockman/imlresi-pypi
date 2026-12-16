@@ -479,6 +479,78 @@ def area_weight_radius(anarray):
     return anarray[indices]
 
 
+class MixedInstrumentWarning(UserWarning):
+    """A .Resi package holds traces from more than one instrument (ResiCode)."""
+
+
+# package-level elements the web app saves with its rerun state
+RERUN_ELEMENTS = ('rSlope', 'rIntcpt', 'reRunMethod')
+
+
+def _calibration(result):
+    """(rSlope, rIntcpt) of a result as stored, None for a missing value."""
+    def num(name):
+        v = clean_float(result.get_descriptor(name))
+        return None if v is None else round(v, 9)
+    return num('rSlope'), num('rIntcpt')
+
+
+def _scalar(v):
+    """A length-1 R vector as its value; anything else as it is."""
+    if isinstance(v, np.ndarray) and v.size == 1:
+        v = v.reshape(-1)[0]
+        return v.item() if hasattr(v, 'item') else v
+    return v
+
+
+def check_instruments(results):
+    """Instruments and calibration pattern of the rows of one .Resi package.
+
+    FQResi takes the calibration (rSlope, rIntcpt, Resource, RPMCoef) for a
+    whole upload from the first trace's ResiCode, and the web app's Rerun
+    writes one slope and intercept to every row, so a package mixing
+    instruments may carry one instrument's calibration on another's traces.
+
+    Sets each result's calibration_source:
+
+    - 'uncalibrated': rSlope/rIntcpt are 1/0 (raw Resi values, on purpose)
+    - 'first-instrument': the row's ResiCode isn't the package's first, but
+      its rSlope/rIntcpt are those of the first instrument's first row. This
+      is the FQResi upload bug, or two instruments sharing a value (e.g.
+      generic 8.3/200): check against an instrument table to tell which.
+    - 'own-or-unknown': anything else; whether it is the instrument's own
+      value needs an instrument table
+
+    Returns {'instruments': {ResiCode: rows, in first-appearance order},
+    'calibration_pattern': ...}, the pattern being 'uniform-uncalibrated'
+    (1/0 on every row), 'uniform' (one other value on every row),
+    'per-instrument' (one value per instrument, more than one in all) or
+    'mixed'. Stored values are left as they are.
+    """
+    codes = ['' if is_na(c) else str(c).strip()
+             for c in (r.get_descriptor('ResiCode') for r in results)]
+    instruments = dict(Counter(codes))  # keeps first-appearance order
+    cals = [_calibration(r) for r in results]
+
+    if len(set(cals)) == 1:
+        pattern = 'uniform-uncalibrated' if cals[0] == (1.0, 0.0) else 'uniform'
+    elif all(len({c for code, c in zip(codes, cals) if code == k}) == 1 for k in instruments):
+        pattern = 'per-instrument'
+    else:
+        pattern = 'mixed'
+
+    first_code = codes[0] if codes else None
+    first_cal = cals[0] if cals else None
+    for r, code, cal in zip(results, codes, cals):
+        if cal == (1.0, 0.0):
+            r.calibration_source = 'uncalibrated'
+        elif len(instruments) > 1 and code != first_code and cal == first_cal and None not in cal:
+            r.calibration_source = 'first-instrument'
+        else:
+            r.calibration_source = 'own-or-unknown'
+    return {'instruments': instruments, 'calibration_pattern': pattern}
+
+
 class ResiResult:
     """
     Represents a single drilling trace record and its associated metrics/signals.
@@ -500,6 +572,9 @@ class ResiResult:
         # Metadata
         self.ResiFile = resi_file
         self.raw_row = None  # the df row as read from a .Resi file
+        # where its rSlope/rIntcpt came from (see check_instruments), for
+        # results loaded from a .Resi file
+        self.calibration_source = None
         self.loaded_descriptors = None  # descriptors as first loaded from it
 
         # Placeholders for stored intermediate traces (if available in Resi file)
@@ -1002,6 +1077,9 @@ class ResiResultSet:
         # per source file: its df layout and raw version element, so a loaded
         # set can be written back in the layout it came in
         self.source_layouts = {}
+        # per source file: its instruments, calibration pattern and any
+        # package-level rerun state (see check_instruments)
+        self.package_info = {}
 
         if dotresi_filepaths:
             if isinstance(dotresi_filepaths, (str, Path)):
@@ -1180,6 +1258,7 @@ class ResiResultSet:
         slashed_order = slashed_date_order(df[sd_col]) if sd_col is not None else 'MDY'
 
         # Build ResiResult entries
+        first_result = len(self.results)
         for i in range(len(df)):
             row = df.iloc[i]
             descriptors = row.to_dict()
@@ -1297,6 +1376,26 @@ class ResiResultSet:
             warnings.warn(
                 f"{filepath.name}: can't tell which of the rows of a repeated FileName some of its arrays or "
                 f"ring/board rows belong to; those were left out: {sorted(ambiguous)}")
+
+        info = check_instruments(self.results[first_result:])
+        info['rerun'] = {k: _scalar(converted[k]) for k in RERUN_ELEMENTS if k in converted}
+        self.package_info[str(filepath)] = info
+        if len(info['instruments']) > 1:
+            codes = ', '.join(f"{k or '(blank)'} x{n}" for k, n in info['instruments'].items())
+            notes = {
+                'uniform-uncalibrated': "every row is uncalibrated (rSlope/rIntcpt 1/0)",
+                'uniform': "every row has the first instrument's rSlope/rIntcpt "
+                           "(FQResi's upload takes them from the first trace): the other instruments' "
+                           "densities and MOE may be wrong",
+                'per-instrument': "each instrument has its own rSlope/rIntcpt",
+                'mixed': "rSlope/rIntcpt vary within an instrument",
+            }
+            n_first = sum(r.calibration_source == 'first-instrument' for r in self.results[first_result:])
+            warnings.warn(
+                f"{filepath.name}: traces from {len(info['instruments'])} instruments ({codes}); "
+                f"{notes[info['calibration_pattern']]}"
+                + (f"; {n_first} rows of other instruments carry the first instrument's calibration" if n_first else ""),
+                MixedInstrumentWarning)
 
         self.version_info[str(filepath)] = version_str
         self.source_layouts[str(filepath)] = {

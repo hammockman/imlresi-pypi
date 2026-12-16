@@ -26,6 +26,21 @@
     instruments share a value, such as a generic 8.3/200, so check the row
     against an instrument table (ResiIDcodes) before correcting it. imlresi
     doesn't ship that table.
+- A `calibration` argument for `ResiResult.recompute_corr_trace()`,
+  `recompute_den_trace()`, `recompute_cum_den_trace()`,
+  `Trace.process_using_resiapi()` and `ResiResultSet.load_traces()`
+  processes each trace with its own instrument's calibration. It takes a
+  mapping from `ResiCode` to `rSlope`, `rIntcpt`, `Resource` and `RPMCoef`,
+  or a function `(resi_code, obj)` that returns one, for choosing by app
+  version or equation type. imlresi holds no instrument data.
+  - Recomputing uses the mapping's values instead of the stored ones. The
+    result itself isn't changed.
+  - The API request carries them, and ResiAPI uses them instead of its own
+    lookup. They replace the default ctrlset's `Resource`. A ctrlset passed
+    in that disagrees with them raises `ValueError`.
+  - An instrument missing from a mapping keeps its own calibration, with a
+    warning. An `RPMCoef` passed directly to `recompute_*` overrides the
+    mapping's.
 
 ### Changed
 

@@ -49,6 +49,7 @@ from pathlib import Path
 import logging
 import ujson as json  # faster; minifies by default
 import numpy as np
+from .calibration import as_request_fields, calibration_for
 
 logger = logging.getLogger(__name__)
 
@@ -788,6 +789,12 @@ class Trace():
     def get_instrument(self):
         return self.header['toolserial']
 
+    def _instrument_or_none(self):
+        try:
+            return self.get_instrument()
+        except (KeyError, TypeError):
+            return None
+
     def get_feedspeed(self):
         return self.settings['feed_speed']
 
@@ -876,7 +883,7 @@ class Trace():
         return axs
 
     def process_using_resiapi(self, api_uri, ctrlset=None, annotation=None, timeout=30.0, verify=None, auth=None,
-                              feed_tolerance=2):
+                              feed_tolerance=2, calibration=None):
         """Send the trace to the Resi API server at api_uri, keep its reply
         and return it (a dict).
 
@@ -890,6 +897,12 @@ class Trace():
         auth is the server's login, if it wants one: a (name, key) pair, or
         any requests authentication object. It is only sent to an https://
         api_uri: ResiAPIError otherwise, as anyone on the way could read it.
+
+        calibration gives per-instrument rSlope/rIntcpt/Resource/RPMCoef (see
+        imlresi.calibration); the trace's instrument's are sent with the
+        request, where ResiAPI uses them in place of its own lookup. They
+        replace the default ctrlset's Resource; a ctrlset passed in that
+        disagrees with them raises ValueError.
         """
         import certifi
         import requests
@@ -946,6 +959,7 @@ class Trace():
             raise ResiAPIError(f"Cannot process trace '{fname}' via API: trace contains no drill data points (0 length profile).")
 
         # augment trace with control parameters
+        own_ctrlset = ctrlset is not None
         if ctrlset is None:
             ctrlset = {
                 "RingMethod": "Annual",
@@ -960,6 +974,14 @@ class Trace():
             }
         # send only the file name: the local path is nobody else's business
         # (and a Path object isn't JSON serialisable)
+        cal = calibration_for(calibration, self._instrument_or_none(), self)
+        if cal:
+            fields = as_request_fields(cal)
+            clash = sorted(k for k, v in fields.items() if own_ctrlset and k in ctrlset and ctrlset[k] != v)
+            if clash:
+                raise ValueError(f"ctrlset and calibration disagree on {clash} for instrument "
+                                 f"'{self._instrument_or_none()}'")
+            ctrlset = ctrlset | fields
         inp = ctrlset | {'rgp': self.to_dict(), 'trace_filename': Path(self.trace_filename).name if self.trace_filename else None}
         # the profile sent (for .pdc and IML json, the file's own)
         profile = inp['rgp']['profile']

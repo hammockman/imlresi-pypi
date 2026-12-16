@@ -78,6 +78,28 @@ save_traces_to_dotresi([tr], 'new.Resi')
 change_instrument_id('project.Resi', 'PD500-0755', output_filepath='fixed.Resi')
 ```
 
+#### Several instruments in one file
+
+A `.Resi` file can hold traces from several instruments (`ResiCode`), but the
+web app gives every trace of an upload the calibration (slope, intercept,
+Resource, RPMCoef) of the first trace's instrument. Loading such a file warns
+(`MixedInstrumentWarning`). `rs.package_info[path]` gives its instruments and
+calibration pattern, and `r.calibration_source` says, for each row, whether it
+has the first instrument's slope and intercept. The stored values aren't
+changed.
+
+To process traces with each instrument's own calibration, pass
+`calibration`, a mapping from `ResiCode` to `rSlope`, `rIntcpt`, `Resource`
+and `RPMCoef`, to the `recompute_*` methods, `process_using_resiapi` or
+`load_traces`. imlresi holds no instrument data. For a choice by app version
+or equation type, pass a function `(resi_code, obj) -> dict or None` instead:
+
+```python
+cal = {'PD400-0609': {'rSlope': 7.0, 'rIntcpt': 230.0}}
+r.recompute_den_trace(calibration=cal)
+tr.process_using_resiapi(uri, calibration=cal)
+```
+
 The same conversion from the command line:
 
 ```sh

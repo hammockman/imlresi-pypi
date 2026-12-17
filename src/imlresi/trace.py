@@ -951,10 +951,10 @@ class Trace():
         has (sources, provenance, RPMCoef's source, FQResi's warnings, ...)
         under reply['v2'].
 
-        rVar_sw=True fails with FQResi 4.x (e.g. the HQP_2021_FROZEN of the
-        server on lin1:8080) for TreeClass/MOEmodel Density and SYP, an
-        FQResi bug ("NA/NaN argument", a 422 on v2). It works on FQResi
-        5.7, where SYP ignores it. /predict never sends it for those.
+        rVar_sw=True fails on FQResi's HQP_2021_FROZEN branch (lin1:8080)
+        for TreeClass/MOEmodel Density and SYP, an FQResi bug ("NA/NaN
+        argument", a 422 on v2); FQResi's Version_4 branch and main are
+        fine. /predict never sends it for those.
         """
         import certifi
         import requests

@@ -16,9 +16,10 @@ Linear and Ln equations and changed at app version 5: imlresi doesn't choose.
 Keys: rSlope and rIntcpt (both or neither), Resource, and RPMCoef as (a, b),
 {'a': a, 'b': b} or a alone (b = 1).
 
-ResiAPI (1.6) ignores RPMCoef in a request, always using the instrument's
-own, and accepts only the Resource values it knows (a refusal comes back as
-ResiAPIError): imlresi passes these on unchecked.
+ResiAPI uses a request's RPMCoef from 1.7.0 on (earlier servers use the
+instrument's own, with a warning from imlresi), and accepts only the
+Resource values it knows (a refusal comes back as ResiAPIError): imlresi
+passes these on unchecked.
 """
 import warnings
 from collections.abc import Mapping

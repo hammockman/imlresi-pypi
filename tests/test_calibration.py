@@ -105,10 +105,10 @@ def test_instrument_not_in_mapping_keeps_stored():
 
 # --- ResiAPI ---
 
-def post_payload(tr, **kw):
+def post_payload(tr, reply=None, **kw):
     with patch('requests.post') as post:
         post.return_value.status_code = 200
-        post.return_value.json.return_value = {}
+        post.return_value.json.return_value = reply or {}
         tr.process_using_resiapi('https://api.example.com/resi', **kw)
         return post.call_args.kwargs['json']
 
@@ -121,8 +121,9 @@ def pdc():
 
 def test_api_request_carries_the_instruments_calibration():
     cal = {'PD500-0755': {'rSlope': 7.0, 'rIntcpt': 230.0, 'RPMCoef': (-0.8, 1.0), 'Resource': 'SouthernPine'}}
-    with pytest.warns(UserWarning, match='ResiAPI ignores RPMCoef'):
-        sent = post_payload(pdc(), calibration=cal)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        sent = post_payload(pdc(), {'resiapi.ver': '1.7.0'}, calibration=cal)
     assert (sent['rSlope'], sent['rIntcpt'], sent['RPMCoef.a'], sent['RPMCoef.b']) == (7.0, 230.0, -0.8, 1.0)
     assert sent['Resource'] == 'SouthernPine'  # replaces the default ctrlset's
     assert sent['RingMethod'] == 'Annual'
@@ -161,3 +162,34 @@ def test_api_without_rpm_coef_doesnt_warn():
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         post_payload(pdc(), calibration={'PD500-0755': {'rSlope': 7.0, 'rIntcpt': 230.0}})
+
+
+RPM_CAL = {'PD500-0755': {'RPMCoef': (-0.8, 1.0)}}
+
+
+@pytest.mark.parametrize('reply', [{'resiapi.ver': '1.6.0'}, {'resiapi.ver': '1.5.0', 'RPMCoef.a': -0.8, 'RPMCoef.b': 1.0},
+                                   {}, {'RPMCoef.a': -0.786, 'RPMCoef.b': 1.0}])
+def test_warns_when_server_ignored_rpm_coef(reply):
+    with pytest.warns(UserWarning, match='ignores RPMCoef'):
+        post_payload(pdc(), reply, calibration=RPM_CAL)
+
+
+@pytest.mark.parametrize('reply', [{'resiapi.ver': '1.7.0'}, {'resiapi.ver': '1.10.2'},
+                                   {'RPMCoef.a': -0.8, 'RPMCoef.b': 1.0}])
+def test_no_warning_when_server_used_rpm_coef(reply):
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        post_payload(pdc(), reply, calibration=RPM_CAL)
+
+
+def test_rpm_coef_in_ctrlset_checked_too():
+    with pytest.warns(UserWarning, match='ignores RPMCoef'):
+        post_payload(pdc(), {'resiapi.ver': '1.6.0'}, ctrlset={'RPMCoef.a': -0.8, 'RPMCoef.b': 1.0})
+
+
+@pytest.mark.parametrize('ctrl', [{'Version': 'Version_5'}, {'Standardised': False}])
+def test_notes_when_fqresi_wont_use_rpm_coef(ctrl, caplog):
+    import logging
+    with caplog.at_level(logging.INFO, logger='imlresi'):
+        post_payload(pdc(), {'resiapi.ver': '1.7.0'}, ctrlset=ctrl, calibration=RPM_CAL)
+    assert 'uses it only before Version_5' in caplog.text

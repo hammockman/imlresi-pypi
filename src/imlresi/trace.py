@@ -46,6 +46,7 @@ jh, June 2016
 from struct import unpack
 from collections import namedtuple
 from pathlib import Path
+import re
 import warnings
 import logging
 import ujson as json  # faster; minifies by default
@@ -790,6 +791,29 @@ class Trace():
     def get_instrument(self):
         return self.header['toolserial']
 
+    @staticmethod
+    def _check_rpm_coef_used(inp, res):
+        """Warn when the server didn't use the RPMCoef sent: ResiAPI before
+        1.7.0 ignores it. Note (at INFO) when FQResi has no use for it."""
+        sent = (inp.get('RPMCoef.a'), inp.get('RPMCoef.b'))
+        ver = str(res.get('resiapi.ver') or '') if isinstance(res, dict) else ''
+        m = re.match(r'(\d+)\.(\d+)\.(\d+)', ver)
+        if m:
+            used = tuple(int(x) for x in m.groups()) >= (1, 7, 0)
+        else:  # no version: believe the reply's own account, if it gives one
+            got = (res.get('RPMCoef.a'), res.get('RPMCoef.b')) if isinstance(res, dict) else (None, None)
+            used = got == sent
+        if not used:
+            warnings.warn(f"the Resi API server (resiapi.ver {ver or 'unknown'}) ignores RPMCoef in a request and "
+                          f"used the instrument's own, not {sent}: ResiAPI 1.7.0 or later uses it")
+            return
+        v = re.match(r'Version_(\d+)', str(inp.get('Version') or ''))
+        unused = ((v and int(v.group(1)) >= 5) or inp.get('Standardised') is False
+                  or str((inp.get('rgp') or {}).get('header', {}).get('toolserial', '')) == 'RinnTech')
+        if unused:
+            logger.info("RPMCoef sent, but FQResi uses it only before Version_5, with Standardised true "
+                        "and an instrument other than RinnTech")
+
     def _instrument_or_none(self):
         try:
             return self.get_instrument()
@@ -903,9 +927,13 @@ class Trace():
         imlresi.calibration); the trace's instrument's are sent with the
         request, where ResiAPI uses them in place of its own lookup. They
         replace the default ctrlset's Resource; a ctrlset passed in that
-        disagrees with them raises ValueError. ResiAPI ignores RPMCoef (a
-        warning says so) and refuses a Resource it doesn't know, which comes
-        back as ResiAPIError.
+        disagrees with them raises ValueError. ResiAPI refuses a Resource it
+        doesn't know, which comes back as ResiAPIError.
+
+        An RPMCoef sent (by calibration or in ctrlset) is used from ResiAPI
+        1.7.0 on; an older server uses the instrument's own, and a warning
+        says so. FQResi only uses it before Version_5, with Standardised
+        true and an instrument other than RinnTech.
         """
         import certifi
         import requests
@@ -985,9 +1013,6 @@ class Trace():
                 raise ValueError(f"ctrlset and calibration disagree on {clash} for instrument "
                                  f"'{self._instrument_or_none()}'")
             ctrlset = ctrlset | fields
-            if 'RPMCoef.a' in fields:
-                warnings.warn("ResiAPI ignores RPMCoef in a request and uses the instrument's own: "
-                              "results may differ from recompute_*_trace(calibration=...), which uses it")
         inp = ctrlset | {'rgp': self.to_dict(), 'trace_filename': Path(self.trace_filename).name if self.trace_filename else None}
         # the profile sent (for .pdc and IML json, the file's own)
         profile = inp['rgp']['profile']
@@ -1012,6 +1037,8 @@ class Trace():
         # push trace through Resi API
         self._res = push_through_api(inp, api_uri)  # keep the response
         self._inp = inp  # keep this for things that need it
+        if inp.get('RPMCoef.a') is not None:
+            self._check_rpm_coef_used(inp, self._res)
 
         return self._res  # return the response directly
 

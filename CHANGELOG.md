@@ -39,9 +39,10 @@
     lookup. They replace the default ctrlset's `Resource`. A ctrlset passed
     in that disagrees with them raises `ValueError`.
   - `rSlope` and `rIntcpt` must be given together (`ValueError`
-    otherwise). ResiAPI ignores `RPMCoef` and uses the instrument's own, so
-    `process_using_resiapi` warns when it sends one. ResiAPI refuses a
-    `Resource` it doesn't know, which comes back as `ResiAPIError`.
+    otherwise). ResiAPI uses a request's `RPMCoef` from 1.7.0 on; when an
+    older server's reply shows it used the instrument's own instead,
+    `process_using_resiapi` warns. ResiAPI refuses a `Resource` it doesn't
+    know, which comes back as `ResiAPIError`.
   - An instrument missing from a mapping keeps its own calibration, with a
     warning. An `RPMCoef` passed directly to `recompute_*` overrides the
     mapping's.

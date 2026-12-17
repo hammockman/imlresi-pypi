@@ -4,6 +4,26 @@
 
 ### Added
 
+- `Trace.process_using_resiapi(..., api="v2")` and
+  `ResiResultSet.load_traces(..., api="v2")` use ResiAPI's v2 API
+  (`/v2/predict`, ResiAPI 1.8 on). `/predict` stays the default.
+  - `api_uri` is the server's base URL; its `/v2/predict` or `/predict` also
+    works.
+  - The ctrlset goes in the request's `sData` under the names the server's
+    FQResi has, which imlresi asks for once per server at `/v2/controls`.
+    `TreeClass` and `MOEmodel` count as one control. `fixCoef` is dropped,
+    and any other control the server's FQResi doesn't have raises
+    `ValueError` before anything is sent.
+  - v2 adds no values of its own, and there is no default `WebSite`: FQResi 4
+    and 5.7 fail without one, so send it in the ctrlset. `/predict` sets
+    `"HQP"`. When FQResi fails with `WebSite` left at its default, the
+    `ResiAPIError` says so.
+  - The reply is flattened to `/predict`'s layout, so `get_*()` and
+    `load_traces` read it as before. The parts only v2 has (sources,
+    provenance, `RPMCoef`'s source, FQResi's warnings) are under
+    `reply["v2"]`. v2's 400 and 422 errors come back as a `ResiAPIError`
+    listing the problems.
+
 - `ResiResultSet.load()` reports `.Resi` packages that hold traces from more
   than one instrument (`ResiCode`). FQResi's upload takes slope, intercept,
   Resource and RPMCoef for every trace from the first trace's instrument,

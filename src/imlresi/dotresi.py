@@ -2418,12 +2418,14 @@ class ResiResultSet:
 
         rdata.write_rds(str(filepath), resi_data, constructor_dict=custom_class_map)
 
-    def load_traces(self, traces_or_files, api_uri, ctrlset=None, annotation=None, auth=None, calibration=None):
+    def load_traces(self, traces_or_files, api_uri, ctrlset=None, annotation=None, auth=None, calibration=None,
+                    api="v1"):
         """
         Loads Trace objects or trace filenames, passes them through the API,
         converts them to ResiResult objects, and adds them to the result set.
-        auth is the API server's login, and calibration the per-instrument
-        calibration, as for Trace.process_using_resiapi().
+        auth is the API server's login, calibration the per-instrument
+        calibration, and api the API version ('v1', or 'v2' for
+        /v2/predict), as for Trace.process_using_resiapi().
         """
         from imlresi.trace import Trace
 
@@ -2446,7 +2448,7 @@ class ResiResultSet:
 
             # Process using the Resi API
             res = trace.process_using_resiapi(api_uri, ctrlset=ctrlset, annotation=annotation, auth=auth,
-                                              calibration=calibration)
+                                              calibration=calibration, api=api)
 
             # Get filename
             fname = None

@@ -56,6 +56,18 @@ tr.process_using_resiapi("https://resiapi.aliente.ch/predict",
                          auth=(os.environ["RESI_API_USER"], os.environ["RESI_API_KEY"]))
 ```
 
+`api="v2"` uses ResiAPI's v2 API (`/v2/predict`, ResiAPI 1.8 on) instead,
+with the server's base URL. The ctrlset goes to FQResi under the names the
+server's FQResi has, and a control it doesn't have raises `ValueError`. v2
+adds no values of its own, so send a `WebSite` in the ctrlset (FQResi 4 and
+5.7 need one; `/predict` sets `"HQP"`). The reply comes back in `/predict`'s
+layout, with the parts only v2 has under `res["v2"]`.
+
+```python
+tr.process_using_resiapi("https://host", api="v2",
+                         ctrlset={"WebSite": "HQP", "Resource": "RadiataPine", "MOEmodel": "Density"})
+```
+
 ### .Resi files
 
 A `.Resi` file is the project file of the FWPA web app: an R list saved with

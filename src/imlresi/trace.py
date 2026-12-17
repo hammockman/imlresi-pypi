@@ -52,6 +52,7 @@ import logging
 import ujson as json  # faster; minifies by default
 import numpy as np
 from .calibration import as_request_fields, calibration_for
+from . import resiapi_v2
 
 logger = logging.getLogger(__name__)
 
@@ -798,7 +799,10 @@ class Trace():
         sent = (inp.get('RPMCoef.a'), inp.get('RPMCoef.b'))
         ver = str(res.get('resiapi.ver') or '') if isinstance(res, dict) else ''
         m = re.match(r'(\d+)\.(\d+)\.(\d+)', ver)
-        if m:
+        v2_rpm = (res.get('v2') or {}).get('RPMCoef') if isinstance(res, dict) else None
+        if isinstance(v2_rpm, dict) and 'source' in v2_rpm:  # v2 says where it came from
+            used = v2_rpm['source'] == 'request'
+        elif m:
             used = tuple(int(x) for x in m.groups()) >= (1, 7, 0)
         else:  # no version: believe the reply's own account, if it gives one
             got = (res.get('RPMCoef.a'), res.get('RPMCoef.b')) if isinstance(res, dict) else (None, None)
@@ -908,7 +912,7 @@ class Trace():
         return axs
 
     def process_using_resiapi(self, api_uri, ctrlset=None, annotation=None, timeout=30.0, verify=None, auth=None,
-                              feed_tolerance=2, calibration=None):
+                              feed_tolerance=2, calibration=None, api="v1"):
         """Send the trace to the Resi API server at api_uri, keep its reply
         and return it (a dict).
 
@@ -934,6 +938,18 @@ class Trace():
         1.7.0 on; an older server uses the instrument's own, and a warning
         says so. FQResi only uses it before Version_5, with Standardised
         true and an instrument other than RinnTech.
+
+        api="v2" uses ResiAPI's v2 API (/v2/predict) instead of /predict:
+        api_uri is then the server's base URL (its /v2/predict or /predict
+        will do too). The ctrlset goes in the request's sData under the
+        names the server's FQResi has (asked once per server, at
+        /v2/controls; TreeClass and MOEmodel are one control); fixCoef is
+        dropped, and any other control it doesn't have raises ValueError.
+        v2 supplies no values of its own: FQResi 4 and 5.7 fail without a
+        WebSite, which /predict sets to 'HQP', so send one in the ctrlset.
+        The reply is flattened to /predict's layout, with the parts only v2
+        has (sources, provenance, RPMCoef's source, FQResi's warnings, ...)
+        under reply['v2'].
         """
         import certifi
         import requests
@@ -942,6 +958,8 @@ class Trace():
             verify = certifi.where()
         if auth is not None and not str(api_uri).startswith("https://"):
             raise ResiAPIError(f"Not sending a login to {api_uri}: it isn't https, so anyone on the way could read it.")
+        if api not in ("v1", "v2"):
+            raise ValueError(f"api must be 'v1' or 'v2', not {api!r}")
 
         def push_through_api(inp, uri):
             """
@@ -966,7 +984,9 @@ class Trace():
 
             if res.status_code != 200:
                 try:
-                    err_detail = res.json().get("detail", res.text[:300])
+                    body = res.json()
+                    err_detail = (resiapi_v2.error_detail(res.status_code, body) if api == "v2" else None) \
+                        or body.get("detail", res.text[:300])
                 except Exception:
                     err_detail = res.text[:300] if res.text else "No response body"
 
@@ -1035,6 +1055,27 @@ class Trace():
             inp = inp | {'feature.locations': annotation}
 
         # push trace through Resi API
+        if api == "v2":
+            base = resiapi_v2.v2_base(api_uri)
+
+            def get(url):
+                try:
+                    r = requests.get(url, auth=auth, verify=verify, timeout=timeout)
+                except requests.exceptions.RequestException as err:
+                    raise ResiAPIError(f"Failed to ask {url} for its controls: {err}") from err
+                if r.status_code != 200:
+                    raise ResiAPIError(f"{url} returned HTTP {r.status_code}: {r.text[:300]}",
+                                       status_code=r.status_code, response_text=r.text)
+                return r.json()
+
+            v1_inp = inp
+            inp = resiapi_v2.to_v2(v1_inp, resiapi_v2.controls(base, get))
+            self._res = resiapi_v2.flatten(push_through_api(inp, base + "/v2/predict"))
+            self._inp = inp
+            if v1_inp.get('RPMCoef.a') is not None:
+                self._check_rpm_coef_used(v1_inp, self._res)
+            return self._res
+
         self._res = push_through_api(inp, api_uri)  # keep the response
         self._inp = inp  # keep this for things that need it
         if inp.get('RPMCoef.a') is not None:

@@ -40,11 +40,11 @@ def test_callable_gets_code_and_object():
 
     def pick(code, obj):
         seen.append((code, obj))
-        return {'rSlope': 1.5} if code == A else None
+        return {'Resource': 'Eucalypt'} if code == A else None
 
     with warnings.catch_warnings():
         warnings.simplefilter('error')
-        assert calibration_for(pick, A, 'x') == {'rSlope': 1.5}
+        assert calibration_for(pick, A, 'x') == {'Resource': 'Eucalypt'}
         assert calibration_for(pick, B, 'y') is None
     assert seen == [(A, 'x'), (B, 'y')]
 
@@ -121,7 +121,8 @@ def pdc():
 
 def test_api_request_carries_the_instruments_calibration():
     cal = {'PD500-0755': {'rSlope': 7.0, 'rIntcpt': 230.0, 'RPMCoef': (-0.8, 1.0), 'Resource': 'SouthernPine'}}
-    sent = post_payload(pdc(), calibration=cal)
+    with pytest.warns(UserWarning, match='ResiAPI ignores RPMCoef'):
+        sent = post_payload(pdc(), calibration=cal)
     assert (sent['rSlope'], sent['rIntcpt'], sent['RPMCoef.a'], sent['RPMCoef.b']) == (7.0, 230.0, -0.8, 1.0)
     assert sent['Resource'] == 'SouthernPine'  # replaces the default ctrlset's
     assert sent['RingMethod'] == 'Annual'
@@ -133,7 +134,7 @@ def test_api_request_without_calibration_sends_none():
 
 
 def test_api_ctrlset_disagreeing_with_calibration_refused():
-    cal = {'PD500-0755': {'rSlope': 7.0}}
+    cal = {'PD500-0755': {'rSlope': 7.0, 'rIntcpt': 230.0}}
     with pytest.raises(ValueError, match='rSlope'):
         post_payload(pdc(), ctrlset={'rSlope': 8.3}, calibration=cal)
     assert post_payload(pdc(), ctrlset={'rSlope': 7.0}, calibration=cal)['rSlope'] == 7.0
@@ -146,3 +147,17 @@ def test_load_traces_passes_calibration_on():
         post.return_value.json.return_value = {}
         ResiResultSet().load_traces([PDC], 'https://api.example.com/resi', calibration=cal)
         assert post.call_args.kwargs['json']['rSlope'] == 7.0
+
+
+def test_slope_and_intercept_only_as_a_pair():
+    for half in ({'rSlope': 7.0}, {'rIntcpt': 230.0}, {'rSlope': 7.0, 'rIntcpt': None}):
+        with pytest.raises(ValueError, match='without the other'):
+            calibration_for({A: half}, A)
+    with pytest.raises(ValueError, match='without the other'):
+        result().recompute_den_trace(calibration={B: {'rSlope': 7.0}})
+
+
+def test_api_without_rpm_coef_doesnt_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        post_payload(pdc(), calibration={'PD500-0755': {'rSlope': 7.0, 'rIntcpt': 230.0}})

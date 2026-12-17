@@ -46,6 +46,7 @@ jh, June 2016
 from struct import unpack
 from collections import namedtuple
 from pathlib import Path
+import warnings
 import logging
 import ujson as json  # faster; minifies by default
 import numpy as np
@@ -902,7 +903,9 @@ class Trace():
         imlresi.calibration); the trace's instrument's are sent with the
         request, where ResiAPI uses them in place of its own lookup. They
         replace the default ctrlset's Resource; a ctrlset passed in that
-        disagrees with them raises ValueError.
+        disagrees with them raises ValueError. ResiAPI ignores RPMCoef (a
+        warning says so) and refuses a Resource it doesn't know, which comes
+        back as ResiAPIError.
         """
         import certifi
         import requests
@@ -982,6 +985,9 @@ class Trace():
                 raise ValueError(f"ctrlset and calibration disagree on {clash} for instrument "
                                  f"'{self._instrument_or_none()}'")
             ctrlset = ctrlset | fields
+            if 'RPMCoef.a' in fields:
+                warnings.warn("ResiAPI ignores RPMCoef in a request and uses the instrument's own: "
+                              "results may differ from recompute_*_trace(calibration=...), which uses it")
         inp = ctrlset | {'rgp': self.to_dict(), 'trace_filename': Path(self.trace_filename).name if self.trace_filename else None}
         # the profile sent (for .pdc and IML json, the file's own)
         profile = inp['rgp']['profile']

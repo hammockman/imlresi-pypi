@@ -13,8 +13,12 @@ for none, where obj is the ResiResult or Trace. A callable can choose by app
 version or EqnType, since slope and intercept mean different things for
 Linear and Ln equations and changed at app version 5: imlresi doesn't choose.
 
-Keys: rSlope, rIntcpt, Resource, and RPMCoef as (a, b), {'a': a, 'b': b} or
-a alone (b = 1).
+Keys: rSlope and rIntcpt (both or neither), Resource, and RPMCoef as (a, b),
+{'a': a, 'b': b} or a alone (b = 1).
+
+ResiAPI (1.6) ignores RPMCoef in a request, always using the instrument's
+own, and accepts only the Resource values it knows (a refusal comes back as
+ResiAPIError): imlresi passes these on unchecked.
 """
 import warnings
 from collections.abc import Mapping
@@ -56,6 +60,9 @@ def calibration_for(calibration, resi_code, obj=None):
     if unknown:
         raise ValueError(f"calibration for '{code}' has keys imlresi doesn't use: {sorted(unknown)} "
                          f"(expected some of {sorted(CALIBRATION_KEYS)})")
+    if (cal.get('rSlope') is None) != (cal.get('rIntcpt') is None):
+        raise ValueError(f"calibration for '{code}' gives one of rSlope and rIntcpt without the other: "
+                         "a slope and intercept only make sense as a pair")
     cal = dict(cal)
     if cal.get('RPMCoef') is not None:
         cal['RPMCoef'] = rpm_coef_pair(cal['RPMCoef'])

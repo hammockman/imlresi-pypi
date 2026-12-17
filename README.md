@@ -91,7 +91,9 @@ changed.
 To process traces with each instrument's own calibration, pass
 `calibration`, a mapping from `ResiCode` to `rSlope`, `rIntcpt`, `Resource`
 and `RPMCoef`, to the `recompute_*` methods, `process_using_resiapi` or
-`load_traces`. imlresi holds no instrument data. For a choice by app version
+`load_traces`. imlresi holds no instrument data. Give `rSlope` and
+`rIntcpt` together. ResiAPI ignores `RPMCoef` (with a warning from imlresi)
+and refuses a `Resource` it doesn't know. For a choice by app version
 or equation type, pass a function `(resi_code, obj) -> dict or None` instead:
 
 ```python

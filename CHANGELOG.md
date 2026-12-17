@@ -21,8 +21,14 @@
   - The reply is flattened to `/predict`'s layout, so `get_*()` and
     `load_traces` read it as before. The parts only v2 has (sources,
     provenance, `RPMCoef`'s source, FQResi's warnings) are under
-    `reply["v2"]`. v2's 400 and 422 errors come back as a `ResiAPIError`
-    listing the problems.
+    `reply["v2"]`, and FQResi's own fields win over the copied provenance.
+    v2's 400 and 422 errors come back as a `ResiAPIError` listing the
+    problems.
+  - Checked end to end by the ResiAPI session: all 9,235 HQP 2025-26 traces
+    through ResiAPI 1.8.0 v2, on FQResi HQP_2021_FROZEN, gave the same
+    replies as live /predict (8080), field by field.
+- `process_using_resiapi` raises `ValueError` for a ctrlset with only one of
+  `RPMCoef.a` and `RPMCoef.b`, on v1 and v2.
 
 - `ResiResultSet.load()` reports `.Resi` packages that hold traces from more
   than one instrument (`ResiCode`). FQResi's upload takes slope, intercept,

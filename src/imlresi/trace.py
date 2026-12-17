@@ -950,6 +950,9 @@ class Trace():
         The reply is flattened to /predict's layout, with the parts only v2
         has (sources, provenance, RPMCoef's source, FQResi's warnings, ...)
         under reply['v2'].
+
+        rVar_sw=True with TreeClass/MOEmodel SYP makes FQResi fail
+        ("NA/NaN argument", a 422 on v2); /predict never sends it so.
         """
         import certifi
         import requests
@@ -1033,6 +1036,8 @@ class Trace():
                 raise ValueError(f"ctrlset and calibration disagree on {clash} for instrument "
                                  f"'{self._instrument_or_none()}'")
             ctrlset = ctrlset | fields
+        if (ctrlset.get('RPMCoef.a') is None) != (ctrlset.get('RPMCoef.b') is None):
+            raise ValueError("RPMCoef.a and RPMCoef.b go together: send both or neither")
         inp = ctrlset | {'rgp': self.to_dict(), 'trace_filename': Path(self.trace_filename).name if self.trace_filename else None}
         # the profile sent (for .pdc and IML json, the file's own)
         profile = inp['rgp']['profile']

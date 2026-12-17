@@ -158,3 +158,20 @@ def test_to_v2_and_flatten_directly():
     assert body == {'rgp': {}, 'trace_format': 'PDC', 'include': ['x'], 'feature.locations': {'czs': 1},
                     'sData': {'RingMethod': 'Annual'}}
     assert flatten({'sData': {'a': 1}})['a'] == 1
+
+
+def test_sdata_wins_over_provenance_copy():
+    res = flatten({'sData': {'resiapi.ver': 'from sData'}, 'provenance': {'resiapi.ver': '1.8.0'}})
+    assert res['resiapi.ver'] == 'from sData'
+    assert res['v2']['provenance']['resiapi.ver'] == '1.8.0'
+
+
+@pytest.mark.parametrize('api', ['v1', 'v2'])
+@pytest.mark.parametrize('half', [{'RPMCoef.a': -0.8}, {'RPMCoef.b': 1.0}])
+def test_half_rpm_coef_refused_locally(api, half):
+    tr = Trace()
+    tr.read(PDC)
+    with patch('requests.get') as get, patch('requests.post') as post:
+        with pytest.raises(ValueError, match='go together'):
+            tr.process_using_resiapi('https://host', api=api, ctrlset={'WebSite': 'HQP'} | half)
+    post.assert_not_called()

@@ -80,11 +80,11 @@ def flatten(reply):
     provenance, RPMCoef.a/b and the shared parts at the top; the whole
     v2 reply (less what moved) under 'v2'."""
     v2 = dict(reply)
-    flat = dict(v2.pop('sData', None) or {})
-    flat.update(v2.get('provenance') or {})
+    flat = dict(v2.get('provenance') or {})
     rpm = v2.get('RPMCoef')
     if isinstance(rpm, dict):
         flat['RPMCoef.a'], flat['RPMCoef.b'] = rpm.get('a'), rpm.get('b')
+    flat.update(v2.pop('sData', None) or {})  # FQResi's own fields win over the copies
     flat.update({k: v2.pop(k) for k in PREDICT_PARTS if k in v2})
     flat['v2'] = v2
     return flat

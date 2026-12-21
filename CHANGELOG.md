@@ -4,6 +4,7 @@
 
 ### Added
 
+- `imlresi.__version__`, the installed package's version (#7).
 - `Trace.process_using_resiapi(..., api="v2")` and
   `ResiResultSet.load_traces(..., api="v2")` use ResiAPI's v2 API
   (`/v2/predict`, ResiAPI 1.8 on). `/predict` stays the default.

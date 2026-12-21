@@ -62,8 +62,13 @@ spark = [
 plot = [
     "matplotlib",
 ]
+# imlresi.kaitai, the experimental reader for binary .rgp files
+kaitai = [
+    "kaitaistruct >=0.11",
+]
 test = [
     "pytest",
+    "kaitaistruct >=0.11",
     "jsondiff",
     "deltalake",
     "pyarrow <26",
@@ -74,6 +79,9 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"imlresi.kaitai" = ["*.ksy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

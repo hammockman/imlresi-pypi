@@ -26,3 +26,8 @@ test: build
 
 clean:
 	rm -rf dist/*
+
+# regenerate the Kaitai Struct parser (needs kaitai-struct-compiler 0.11: https://kaitai.io)
+KSC ?= kaitai-struct-compiler
+ksy:
+	$(KSC) -t python --outdir src/imlresi/kaitai src/imlresi/kaitai/iml_rgp_bin.ksy

@@ -536,3 +536,12 @@ def test_read_warns_of_uneven_feed(tmp_path, caplog):
     with caplog.at_level(logging.WARNING, logger='imlresi'):
         uneven_pdc(tmp_path, -1)
     assert any('feed profile has' in r.getMessage() for r in caplog.records)
+
+
+def test_process_using_resiapi_uneven_feed_in_a_hand_built_trace():
+    # one that wasn't read from a file has no trace_format; HQP's tests build these
+    tr = trace.Trace()
+    tr.drill = [100.0] * 50
+    tr.feed = [50.0] * 20
+    with pytest.raises(trace.ResiAPIError, match='does not match drill data length'):
+        tr.process_using_resiapi('https://api.example.com/resi', ctrlset={})

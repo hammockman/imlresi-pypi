@@ -1014,6 +1014,16 @@ class Trace():
         if self.drill is None or len(self.drill) == 0:
             raise ResiAPIError(f"Cannot process trace '{fname}' via API: trace contains no drill data points (0 length profile).")
 
+        def check_feed_length(nd, nf):
+            if nf and nf != nd and feed_tolerance is not None and abs(nf - nd) > feed_tolerance:
+                raise ResiAPIError(f"Cannot process trace '{fname}' via API: feed data length ({nf}) does not match drill data length ({nd}) "
+                                   f"(more than feed_tolerance={feed_tolerance} samples apart).")
+
+        # before to_dict(), which a Trace that wasn't read from a file fails in.
+        # .pdc and IML json send the file's own profile, checked below
+        if self.__dict__.get('trace_format') not in ('json', 'pdc'):
+            check_feed_length(len(self.drill), 0 if self.feed is None else len(self.feed))
+
         # augment trace with control parameters
         own_ctrlset = ctrlset is not None
         if ctrlset is None:
@@ -1044,9 +1054,7 @@ class Trace():
         # the profile sent (for .pdc and IML json, the file's own)
         profile = inp['rgp']['profile']
         nd, nf = len(profile.get('drill') or []), len(profile.get('feed') or [])
-        if nf and nf != nd and feed_tolerance is not None and abs(nf - nd) > feed_tolerance:
-            raise ResiAPIError(f"Cannot process trace '{fname}' via API: feed data length ({nf}) does not match drill data length ({nd}) "
-                               f"(more than feed_tolerance={feed_tolerance} samples apart).")
+        check_feed_length(nd, nf)
         if nf and nf != nd:
             feed = profile['feed']
             profile['feed'] = feed[:nd] + [feed[-1]] * (nd - nf)

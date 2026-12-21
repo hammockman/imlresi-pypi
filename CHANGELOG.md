@@ -93,6 +93,13 @@
   its feed-force results see the change. `feed_tolerance=0` keeps the old
   refusal, `None` matches any length. The trace itself is unchanged.
 - `Trace.read()` warns when feed and drill differ in length.
+- Binary `.rgp` files (firmware up to 1.32) are split into drill and feed by
+  the header's feed flag and sample count, instead of by how much data there
+  is. Undamaged files read as before: 6,436 field traces give the same
+  result. In damaged ones, data past the header's count used to end up in
+  `drill` and is now left out, and in a file cut short part-way through the
+  feed data, that part is now in `feed` instead of `drill`. Both warn. The
+  `hash()` of such a trace changes.
 
 ## 0.0.51 (2026-12-01)
 

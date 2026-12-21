@@ -48,7 +48,34 @@ def test_txt_export_in_cp1252(tmp_path):
 def test_trailing_bytes_are_ignored():
     t = read(DATA / '6-131-nofeed-withtrailingrubbish.rgp')
     assert t.trace_format == 'bin'
-    assert len(t.drill) > 0
+    # the header's count, not the 11,935 values in the file
+    assert len(t.drill) == t.settings['drill_depth'] * t.settings['samples_per_mm'] == 2380
+    assert len(t.feed) == 0
+
+
+@pytest.mark.parametrize('ndrill, nfeed', [(1543, 1000), (1000, 0)])
+def test_binary_cut_short(ndrill, nfeed, tmp_path, caplog):
+    # 1543 drill and 1543 feed values, after a 710-byte header
+    whole = read(DATA / '1-131-withfeed.rgp')
+    assert len(whole.drill) == len(whole.feed) == 1543
+    p = tmp_path / 'short.rgp'
+    p.write_bytes((DATA / '1-131-withfeed.rgp').read_bytes()[:710 + 2 * (ndrill + nfeed)])
+    t = read(p)
+    assert t.drill == whole.drill[:ndrill]
+    assert t.feed == whole.feed[:nfeed]
+    assert any('where the header says 3086' in r.getMessage() for r in caplog.records)
+
+
+def test_binary_feed_flag_decides(tmp_path):
+    # twice the header's count, but flagged as having no feed data
+    b = bytearray((DATA / '1-131-withfeed.rgp').read_bytes())
+    i = b.index(b'some-identifier') + len(b'some-identifier') + 25
+    assert b[i:i + 4] == b'\x01\x00\x00\x00'
+    b[i] = 0
+    p = tmp_path / 'noflag.rgp'
+    p.write_bytes(b)
+    t = read(p)
+    assert len(t.drill) == 1543 and len(t.feed) == 0
 
 
 def test_odd_length_binary(tmp_path):

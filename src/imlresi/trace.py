@@ -124,9 +124,9 @@ def read_bin(fn):
     """Read a trace (*.rgp) stored in the binary format IML used until firmware
     version 1.32.
 
-    Todo:
-    * find an authoritative marker in the data declaring
-      the presence of feed force data
+    The header says how many samples there are and whether feed data follows
+    the drill data. Anything after that is left out, with a warning; if there
+    is less, what there is is returned, with a warning.
     """
 
     def get_next_nbyte_string(f):
@@ -144,6 +144,9 @@ def read_bin(fn):
             'drill_resolution': unpack('<I', b[17:21])[0],
             'feed_resolution':       float(unpack('<B', b[21:22])[0]),
             'samples_per_mm':       float(unpack('<B', b[21:22])[0]),
+            # 1 if feed data follows the drill data, else 0: true of all of
+            # 6,436 field traces checked (firmware 1.29-1.32)
+            'has_feed':             unpack('<I', b[25:29])[0] != 0,
             'drill_motor_offset':   unpack('<I', b[29:33])[0],
             'feed_motor_offset':    unpack('<I', b[33:37])[0],
             'needle_speed':         unpack('<I', b[60:64])[0],
@@ -212,18 +215,19 @@ def read_bin(fn):
     if not torques:
         raise ValueError(f"{fn}: no drill data in binary trace")
 
-    # check that samples/mm * drill_depth = len(torques)
-    npts = settings['samples_per_mm']*settings['drill_depth']
+    # split the data into drill and feed, as the header says
+    npts = round(settings['samples_per_mm']*settings['drill_depth'])
+    has_feed = settings.pop('has_feed')
     feeds = []
     if npts <= 0:
         logger.warning("%s: samples_per_mm*drill_depth is %s; can't separate feed data" % (fn, npts))
-    elif not npts == len(torques):
-        if (len(torques) % npts) == 0:
-            # probably the file contains feed force data
-            feeds = torques[int(npts):]
-            torques = torques[:int(npts)]
-        else:
-            logger.warning("number of data points (%i) does not match samples_per_mm*drill_depth (%i)" % (len(torques), npts))
+    else:
+        expected = npts*2 if has_feed else npts
+        if len(torques) != expected:
+            logger.warning("%s: %i data points where the header says %i (%i drill%s)%s" % (
+                fn, len(torques), expected, npts, " and as many feed" if has_feed else ", no feed",
+                "; ignoring the extra ones" if len(torques) > expected else ""))
+        torques, feeds = torques[:npts], torques[npts:expected]
 
     # drop fields that are of no interest or that have uncertain
     # correspondence to keys in JSON trace format

@@ -954,9 +954,13 @@ def main():
     rng = random.Random(M.get("seed", 0))
     db = DB(M["db"]["psql_args"])
     out_root = Path(args.out)
+    readme = out_root / "README.md"  # written by hand: keep it through a rebuild
+    readme_text = readme.read_text() if readme.exists() else None
     if not args.only and out_root.exists():
         shutil.rmtree(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
+    if readme_text is not None:
+        readme.write_text(readme_text)
     originals = Originals()
 
     manifest = {"description": "Anonymised FQResi .Resi files and IML Resistograph traces "

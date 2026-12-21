@@ -4,6 +4,11 @@
 
 ### Added
 
+- `ResiResultSet.to_duckdb()` keeps `RadialMOEMethod` (some `.Resi` files
+  have it from app 4.5.8 on). Databases without the column get it. Results that differ only in
+  it aren't duplicates, but one stored without a value matches any: importing
+  the same file into an older database again still skips it, and leaves the
+  stored value empty.
 - `imlresi.__version__`, the installed package's version (#7).
 - `Trace.process_using_resiapi(..., api="v2")` and
   `ResiResultSet.load_traces(..., api="v2")` use ResiAPI's v2 API

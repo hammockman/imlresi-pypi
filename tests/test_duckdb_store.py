@@ -107,22 +107,26 @@ def test_old_schema_gets_new_columns(conn):
     rs.to_duckdb(conn)
     conn.execute('ALTER TABLE results DROP COLUMN EqnType')
     conn.execute('ALTER TABLE results DROP COLUMN Version')
+    conn.execute('ALTER TABLE results DROP COLUMN RadialMOEMethod')
     rs2 = ResiResultSet(SAMPLE)
     for r in rs2:
         r.descriptors['EqnType'] = 'Ln'
     rs2.to_duckdb(conn)
     cols = {c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns WHERE table_name='results'").fetchall()}
-    assert {'EqnType', 'Version'} <= cols
+    assert {'EqnType', 'Version', 'RadialMOEMethod'} <= cols
 
 
 @pytest.mark.parametrize('field, value', [
     ('EqnType', 'Ln'), ('Resource', 'HoopPine'), ('BLCorrDen', 123.0), ('Standardised', False),
     ('RPMCoef', -0.5), ('TreeClass', 'Other'), ('Version', 'Version 5.6.0'),
+    ('RadialMOEMethod', 'Other'),
 ])
 def test_changed_processing_is_not_a_duplicate(conn, field, value):
-    ResiResultSet(SAMPLE).to_duckdb(conn)
-    n0 = conn.execute('SELECT count(*) FROM results').fetchone()[0]
     rs = ResiResultSet(SAMPLE)
+    for r in rs:
+        r.descriptors['RadialMOEMethod'] = 'One'
+    rs.to_duckdb(conn)
+    n0 = conn.execute('SELECT count(*) FROM results').fetchone()[0]
     for r in rs:
         r.descriptors[field] = value
     rs.to_duckdb(conn)
@@ -150,3 +154,27 @@ def test_duplicate_within_one_batch(conn):
     with pytest.warns(UserWarning, match='Skipped duplicate'):
         twice.to_duckdb(conn)
     assert conn.execute('SELECT count(*) FROM results').fetchone()[0] == 2 * n0
+
+
+def test_radial_moe_method_stored(conn):
+    rs = ResiResultSet(SAMPLE)
+    for r, v in zip(rs, ('Linear', None)):
+        r.descriptors['RadialMOEMethod'] = v
+    rs.to_duckdb(conn)
+    got = dict(conn.execute('SELECT FileName, RadialMOEMethod FROM results r JOIN traces t ON t.id = r.TraceID').fetchall())
+    assert got[rs[0].FileName] == 'Linear' and got[rs[1].FileName] is None
+    back = {r.FileName: r for r in ResiResultSet.from_duckdb(conn)}
+    assert back[rs[0].FileName].get_descriptor('RadialMOEMethod') == 'Linear'
+    assert back[rs[1].FileName]._text('RadialMOEMethod', None) is None
+
+
+def test_reimport_into_a_database_without_radial_moe_method_is_a_duplicate(conn):
+    rs = ResiResultSet(SAMPLE)
+    rs.to_duckdb(conn)
+    n0 = conn.execute('SELECT count(*) FROM results').fetchone()[0]
+    conn.execute('ALTER TABLE results DROP COLUMN RadialMOEMethod')
+    for r in rs:
+        r.descriptors['RadialMOEMethod'] = 'Linear'
+    with pytest.warns(UserWarning, match='Skipped duplicate'):
+        rs.to_duckdb(conn)
+    assert conn.execute('SELECT count(*), count(RadialMOEMethod) FROM results').fetchone() == (n0, 0)

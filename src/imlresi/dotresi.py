@@ -295,13 +295,17 @@ DUCKDB_RESULT_COLUMNS = [
     'DiscArea', 'PrAWV', 'PrMOE', 'OWDensity', 'CoreDensity', 'DiscDensity', 'EntryRadius', 'EntryDensity',
     'ExitRadius', 'ExitDensity', 'Decay', 'RingCount', 'BLCorrDen', 'rSlope', 'rIntcpt', 'RPMCoef', 'Resource',
     'BaselineMethod', 'Standardised', 'RingMethod', 'WebSite', 'RemoteSha', 'rPos', 'EqnType', 'Version',
+    'RadialMOEMethod',
 ]
 # a result already stored for the same trace with all of these equal is a duplicate
 DUCKDB_PROCESSING_COLUMNS = [
     'TraceType', 'TreeClass', 'DOB', 'UBDIA', 'BarkThickness', 'ExitBarkThickness', 'EntryRadius',
     'ExitRadius', 'BLCorrDen', 'rSlope', 'rIntcpt', 'RPMCoef', 'Resource', 'BaselineMethod',
-    'Standardised', 'RingMethod', 'EqnType', 'Version',
+    'Standardised', 'RingMethod', 'EqnType', 'Version', 'RadialMOEMethod',
 ]
+# except that NULL in these matches any value: it's what results stored before
+# to_duckdb() kept the column have, and re-importing them shouldn't double them
+DUCKDB_NULL_IS_UNKNOWN = {'RadialMOEMethod'}
 
 def is_na(v):
     """True for None and scalar NA values (NaN, pd.NA, NaT)."""
@@ -1548,11 +1552,12 @@ class ResiResultSet:
                 RemoteSha VARCHAR,
                 rPos DOUBLE[],
                 EqnType VARCHAR,
-                Version VARCHAR
+                Version VARCHAR,
+                RadialMOEMethod VARCHAR
             );
         """)
         # databases written by earlier versions lack these columns
-        for col in ('EqnType', 'Version'):
+        for col in ('EqnType', 'Version', 'RadialMOEMethod'):
             conn.execute(f"ALTER TABLE {t_results} ADD COLUMN IF NOT EXISTS {col} VARCHAR")
         conn.execute(f"""
             CREATE TABLE IF NOT EXISTS {t_rings} (
@@ -1605,7 +1610,9 @@ class ResiResultSet:
         rings_insert = []
         boards_insert = []
 
-        dup_where = " AND ".join(f"{c} IS NOT DISTINCT FROM ?" for c in DUCKDB_PROCESSING_COLUMNS)
+        dup_where = " AND ".join(
+            f"({c} IS NULL OR {c} = ?)" if c in DUCKDB_NULL_IS_UNKNOWN else f"{c} IS NOT DISTINCT FROM ?"
+            for c in DUCKDB_PROCESSING_COLUMNS)
         dup_idx = [2 + DUCKDB_RESULT_COLUMNS.index(c) for c in DUCKDB_PROCESSING_COLUMNS]
 
         for r in self.results:
@@ -1709,6 +1716,7 @@ class ResiResultSet:
             r.get_descriptor('RingMethod'), r.get_descriptor('WebSite'), r.get_descriptor('RemoteSha'),
             r.rPos if r.rPos is not None else None,
             r._text('EqnType', None), r._text('Version', None),
+            r._text('RadialMOEMethod', None),
         ))
 
         # Rings insert accumulation

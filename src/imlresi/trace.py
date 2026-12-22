@@ -150,6 +150,10 @@ def read_bin(fn):
             'drill_motor_offset':   unpack('<I', b[29:33])[0],
             'feed_motor_offset':    unpack('<I', b[33:37])[0],
             'needle_speed':         unpack('<I', b[60:64])[0],
+            # swapped: 64:68 is the drill data's maximum and 68:72 the feed's
+            # (as in the instrument's own JSON, firmware 1.7x), but the names
+            # match PD-Tools' conversions and exports of binary traces, and
+            # the txt readers, so a trace hashes the same in every format
             'max_feed_amplitude':  unpack('<I', b[64:68])[0]/100,
             'max_drill_amplitude':   unpack('<I', b[68:72])[0]/100,
             'abort_reason':         unpack('<B', b[72:73])[0],
@@ -185,8 +189,15 @@ def read_bin(fn):
         for field in ['direction', 'species', 'location', 'name']:
             hdr[field] = get_next_nbyte_string(f)
 
-        # ??????
-        hdr['unknown2'] = f.read(108)
+        # 108 bytes of settings not yet decoded, except for two strings 26
+        # bytes in: empty in all 8,822 field traces from electronics 1.11 1.40
+        # (firmware 1.29-1.32), but "TIMBER" and "1.02 " from a PD400 with
+        # electronics 2.04 2.00 2.00 and firmware 1.32, which made reading
+        # them as part of a fixed 108 bytes put the data 11 bytes out
+        unknown2 = f.read(26)
+        hdr['program'] = [get_next_nbyte_string(f) for i in range(2)]
+        unknown2 += f.read(80)
+        hdr['unknown2'] = unknown2
 
         # 'Assessment Blocks'
         hdr['assessment'] = {}
@@ -234,6 +245,7 @@ def read_bin(fn):
     hdr.pop('tooltype')
     hdr.pop('unknown1')
     hdr.pop('unknown2')
+    hdr.pop('program')
     hdr.pop('assessment')
     settings.pop('abort_reason')
     #settings.pop('preselected_depth')

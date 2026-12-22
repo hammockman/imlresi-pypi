@@ -388,7 +388,10 @@ def rewrite_bin(raw, ctx):
     out.extend(take(81))                       # settings
     for f in ("direction", "species", "location", "name"):
         emit_str(pstr(), {"location": "location", "name": "name"}.get(f))
-    out.extend(take(108))                      # unknown2
+    out.extend(take(26))                       # unknown2, then two strings
+    for _ in range(2):
+        emit_str(pstr(), None)
+    out.extend(take(80))
     for _ in range(6):                         # assessment blocks
         out.extend(take(8))
         emit_str(pstr(), "assessment")

@@ -190,3 +190,47 @@ def test_txt2_without_feed(tmp_path):
     t = read(p)
     assert t.feed == []
     assert t.drill == read(src).drill
+
+
+def _with_program_strings(raw, strings=(b'TIMBER', b'1.02 '), comment=b''):
+    """raw, a binary trace with empty program strings, as electronics
+    2.04 2.00 2.00 writes it: the two strings 26 bytes into the 108 after the
+    settings, and comment as the first comment line."""
+    p = 0
+    def skip_str():
+        nonlocal p
+        p += 1 + raw[p]
+    for _ in range(8):
+        skip_str()
+    p += 4
+    skip_str()
+    p += 81
+    for _ in range(4):
+        skip_str()
+    p += 26
+    assert raw[p:p + 2] == b'\0\0'
+    out = raw[:p] + b''.join(bytes([len(s)]) + s for s in strings) + raw[p + 2:p + 82]
+    p += 82
+    start = p
+    for _ in range(6):
+        p += 8
+        skip_str()
+    out += raw[start:p]
+    skip_str()
+    return out + bytes([len(comment)]) + comment + raw[p:]
+
+
+def test_binary_program_strings(tmp_path, caplog):
+    """Firmware 1.32 on newer electronics writes two strings that older
+    instruments leave empty; the data after them reads as before."""
+    raw = (DATA / '5-132-withfeed.rgp').read_bytes()
+    old = read(DATA / '5-132-withfeed.rgp')
+    p = tmp_path / 'new-electronics.rgp'
+    p.write_bytes(_with_program_strings(raw, comment=b'ALL TREES FROM 36 200-1500'))
+    with caplog.at_level('WARNING'):
+        t = read(p)
+    assert not caplog.records
+    assert t.drill == old.drill and t.feed == old.feed
+    assert max(t.drill) == t.settings['max_feed_amplitude']   # names swapped, as PD-Tools has them
+    assert t.get_comment().split('\t')[0] == 'ALL TREES FROM 36 200-1500'
+    assert t.get_comment().split('\t')[1:] == old.get_comment().split('\t')[1:]

@@ -105,6 +105,12 @@
   `drill` and is now left out, and in a file cut short part-way through the
   feed data, that part is now in `feed` instead of `drill`. Both warn. The
   `hash()` of such a trace changes.
+- Binary `.rgp` files from instruments with electronics 2.04 2.00 2.00
+  (firmware 1.32) read correctly. Their header has two strings ("TIMBER",
+  "1.02 ") that older instruments leave empty, and that `read_bin` read as part
+  of a fixed-length block, so the drill and feed data started 11 bytes out and
+  came back as noise (and comments were lost). Older files read as before:
+  all 8,822 field traces give the same result.
 
 ## 0.0.51 (2026-12-01)
 

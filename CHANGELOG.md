@@ -4,6 +4,12 @@
 
 ### Added
 
+- `Trace.content_hash()` and `imlresi.trace.content_hash()`: a hash of the
+  measurement itself (instrument, drill time to the second, drill and feed
+  data in hundredths). Unlike `hash()`, it's the same whatever the file
+  format and doesn't change between imlresi versions. It equals resi-db's
+  `traces.content_hash` (checked on 1,142 traces of every stored format), and
+  HQP's pipeline can use it to tell whether a trace has been processed.
 - `ResiResultSet.to_duckdb()` keeps `RadialMOEMethod` (some `.Resi` files
   have it from app 4.5.8 on). Databases without the column get it. Results that differ only in
   it aren't duplicates, but one stored without a value matches any: importing

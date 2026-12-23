@@ -638,6 +638,22 @@ def create_jdata(mapdict, meta, data):
     return rgp
 
 
+def content_hash(instrument, drilled_at, drill, feed):
+    """The identity of a measurement, as a hex md5: instrument, drill time (to
+    the second) and the drill and feed profiles in integer hundredths, one line
+    each. Unlike Trace.hash() it doesn't depend on the file format, the JSON
+    layout or imlresi's conversions, so it doesn't change between versions.
+    resi-db's traces.content_hash is the same (with its corrected serials)."""
+    import hashlib
+
+    def ints(v):
+        return ",".join(str(int(round(float(x) * 100))) for x in (v if v is not None else []))
+    text = "\n".join([str(instrument or ""),
+                      drilled_at.strftime("%Y-%m-%dT%H:%M:%S") if drilled_at else "",
+                      ints(drill), ints(feed)])
+    return hashlib.md5(text.encode()).hexdigest()
+
+
 class Trace():
 
     def __init__(self, json_string=None):
@@ -754,6 +770,15 @@ class Trace():
         return hashlib.md5(
             self.to_json().encode('utf-8')
         ).hexdigest()
+
+    def content_hash(self):
+        """A hash of the measurement itself (see content_hash()): the same
+        for a trace whatever its file format, and across imlresi versions"""
+        try:
+            dt = self.get_drilltime()
+        except (KeyError, ValueError, TypeError):
+            dt = None
+        return content_hash(self.get_instrument(), dt, self.drill, self.feed)
 
     def get_resiId(self):
         return self.header['description']

@@ -59,6 +59,10 @@ def test_read_xxx():
         'preselected_depth',
     ):
         jsn['settings'].pop(e, None)
+    # PD-Tools' JSON conversion of the binary trace has the two maxima the
+    # wrong way round
+    s = jsn['settings']
+    s['max_drill_amplitude'], s['max_feed_amplitude'] = s['max_feed_amplitude'], s['max_drill_amplitude']
 
     assert bin == txt1, f".rgp BIN and .txt TXT1 differ: {jd.diff(bin, txt1, syntax='symmetric')}"
     assert bin == txt2, f".rgp BIN and .txt TXT2 differ: {jd.diff(bin, txt2, syntax='symmetric')}"

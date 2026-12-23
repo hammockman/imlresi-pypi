@@ -15,17 +15,19 @@ DATA = Path(__file__).parent / 'data'
 # Pins for converted (binary and txt) traces changed in 0.0.46: depthPresel
 # went back to the template's 0 (as before Feb 2026) instead of null, and
 # depthMsmt/deviceLength are now in cm like IML's own JSON instead of mm.
+# They changed again in 0.0.52: ampMaxDrill and ampMaxFeed were the wrong way
+# round.
 PINNED = {
     '1-131-withfeed-json.rgp': '6b46a40e7b8cee4dc1ebb18516241ca4',
-    '1-131-withfeed-pdtools122.rgp': 'a6b1bb71ba4fb9bb54e117eabcffa579',
+    '1-131-withfeed-pdtools122.rgp': '304921cd607238b816e72dd74070b626',
     '1-131-withfeed-pdtools167.rgp': '6b46a40e7b8cee4dc1ebb18516241ca4',
-    '1-131-withfeed-txt1.txt': '5316f98b1ab8850e535b046d4c2c1f06',
-    '1-131-withfeed-txt2.txt': '5316f98b1ab8850e535b046d4c2c1f06',
-    '1-131-withfeed.rgp': 'a6b1bb71ba4fb9bb54e117eabcffa579',
+    '1-131-withfeed-txt1.txt': '00279afbcf7ca036d4a0e7542b46a378',
+    '1-131-withfeed-txt2.txt': '00279afbcf7ca036d4a0e7542b46a378',
+    '1-131-withfeed.rgp': '304921cd607238b816e72dd74070b626',
     '2-178-withfeed.pdc': 'a07a37875ff4d4a8881b98d386a33be8',
-    '3-131-nofeed.rgp': '69ee6364f5ce6488aeb8b3e037e35ac4',
-    '4-131-withfeed.rgp': '6bbd64e3a9cc67eab97ef86760e8ad8d',
-    '5-132-withfeed.rgp': 'babaf155cb74d585a1c7b2d38785abda',
+    '3-131-nofeed.rgp': 'cd7eda86ecb2c871b584aa5ecee2462c',
+    '4-131-withfeed.rgp': '0ee741dbdaeeae334b4154e8b419ed0c',
+    '5-132-withfeed.rgp': 'cdf2be330a1bbb642c2a60abefcc81a9',
     '7-561_COOCHI_203_H_01M103.pdc': 'a05a9e7d6c3e3502d95412937de889aa',
     '8-LILLIP_20A_H_19903M39.pdc': '12e1aaad620dabe2fed96c9b49e59611',
     '9-HARWOO_5_H_4351TM20.pdc': '8bfeb0db7e2908a9cf7f02f5707a9a79',

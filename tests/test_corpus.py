@@ -78,6 +78,9 @@ def test_trace_matches_archived_parse(case):
         for k in ('depthMsmt', 'deviceLength'):
             assert expected['header'][k] == pytest.approx(got['header'][k] * 10)
             expected['header'][k] = got['header'][k]
+        # and had the two maxima the wrong way round, as imlresi did until 0.0.52
+        h = expected['header']
+        h['ampMaxDrill'], h['ampMaxFeed'] = h['ampMaxFeed'], h['ampMaxDrill']
     assert got['profile'] == expected['profile']
     diff = {k: (expected['header'].get(k), got['header'].get(k))
             for k in set(expected['header']) | set(got['header'])

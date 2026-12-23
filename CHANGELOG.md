@@ -111,6 +111,15 @@
   of a fixed-length block, so the drill and feed data started 11 bytes out and
   came back as noise (and comments were lost). Older files read as before:
   all 8,822 field traces give the same result.
+- Binary `.rgp` and PD-Tools `.txt` traces: the header's maximum drill and
+  feed amplitudes (`max_drill_amplitude`, `max_feed_amplitude`, and
+  `ampMaxDrill`, `ampMaxFeed` in `to_json()`) were the wrong way round, and
+  now match the drill and feed data, as in IML's own JSON. This changes
+  `hash()` for every binary and txt trace where the two differ (32,239 binary
+  and 3,654 txt traces in one database), and so the ResiAPI request for them,
+  but nothing else: ResiAPI doesn't use them. PD-Tools' JSON conversions of
+  binary traces have them the wrong way round in the file itself, and are
+  read as they are.
 
 ## 0.0.51 (2026-12-01)
 

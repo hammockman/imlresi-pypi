@@ -150,12 +150,11 @@ def read_bin(fn):
             'drill_motor_offset':   unpack('<I', b[29:33])[0],
             'feed_motor_offset':    unpack('<I', b[33:37])[0],
             'needle_speed':         unpack('<I', b[60:64])[0],
-            # swapped: 64:68 is the drill data's maximum and 68:72 the feed's
-            # (as in the instrument's own JSON, firmware 1.7x), but the names
-            # match PD-Tools' conversions and exports of binary traces, and
-            # the txt readers, so a trace hashes the same in every format
-            'max_feed_amplitude':  unpack('<I', b[64:68])[0]/100,
-            'max_drill_amplitude':   unpack('<I', b[68:72])[0]/100,
+            # the maxima of the drill and feed data: true of 1,997 of 1,998
+            # binary traces with feed in resi-db (until 0.0.52 the other way
+            # round)
+            'max_drill_amplitude':  unpack('<I', b[64:68])[0]/100,
+            'max_feed_amplitude':   unpack('<I', b[68:72])[0]/100,
             'abort_reason':         unpack('<B', b[72:73])[0],
             'diameter_cm':          unpack('<f', b[73:77])[0],
             'level_cm':             unpack('<f', b[77:81])[0],
@@ -283,8 +282,10 @@ def read_txt1(fn):
             'drill_motor_offset': int(lines[17]),  # possibly in lines[16:19]
             'feed_motor_offset': int(lines[16]),  # possibly in lines[16:19]
             'needle_speed': int(lines[15]),
-            'max_drill_amplitude': int(lines[18])/100,  # possibly in lines[16:19]
-            'max_feed_amplitude': int(lines[19])/100,  # possibly in lines[16:19]
+            # the maxima of the feed and drill data, in that order (790 of 791
+            # txt1 traces with feed in resi-db; until 0.0.52 the other way round)
+            'max_drill_amplitude': int(lines[19])/100,
+            'max_feed_amplitude': int(lines[18])/100,
             #'abort_reason': None,
             #'diameter_cm': int(lines[111])/100.,
             #'level_cm': int(lines[112])/100.,
@@ -359,8 +360,10 @@ def read_txt2(fn):
             'drill_motor_offset': int(lines[25]),
             'feed_motor_offset': int(lines[24]),
             'needle_speed': int(lines[23]),
-            'max_drill_amplitude': float(lines[27]),
-            'max_feed_amplitude': float(lines[26]),
+            # the maxima of the drill and feed data, in that order (175 of 175
+            # txt2 traces with feed in resi-db; until 0.0.52 the other way round)
+            'max_drill_amplitude': float(lines[26]),
+            'max_feed_amplitude': float(lines[27]),
             #'abort_reason': None,
             #'diameter_cm': None, # embedded nowhere in txt2 format!!!
             #'level_cm': float(lines[256].split(",")[0].replace('"','')),

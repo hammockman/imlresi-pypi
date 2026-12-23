@@ -231,6 +231,19 @@ def test_binary_program_strings(tmp_path, caplog):
         t = read(p)
     assert not caplog.records
     assert t.drill == old.drill and t.feed == old.feed
-    assert max(t.drill) == t.settings['max_feed_amplitude']   # names swapped, as PD-Tools has them
+    assert max(t.drill) == t.settings['max_drill_amplitude']
+    assert max(t.feed) == t.settings['max_feed_amplitude']
     assert t.get_comment().split('\t')[0] == 'ALL TREES FROM 36 200-1500'
     assert t.get_comment().split('\t')[1:] == old.get_comment().split('\t')[1:]
+
+
+@pytest.mark.parametrize('name', ['1-131-withfeed.rgp', '4-131-withfeed.rgp', '5-132-withfeed.rgp',
+                                  '1-131-withfeed-txt1.txt', '1-131-withfeed-txt2.txt'])
+def test_max_amplitudes_match_the_data(name):
+    """The header's maximum drill and feed amplitudes are the maxima of the
+    drill and feed data. (1-131-withfeed-json.rgp, PD-Tools' JSON conversion of
+    the binary trace, has them the other way round in the file itself.)"""
+    t = read(DATA / name)
+    assert t.settings['max_drill_amplitude'] == max(t.drill)
+    assert t.settings['max_feed_amplitude'] == max(t.feed)
+    assert t.settings['max_drill_amplitude'] != t.settings['max_feed_amplitude']
